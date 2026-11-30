@@ -34,16 +34,20 @@
   }
   function chainList(p) { return p.chains && p.chains.length ? p.chains : null; }
 
-  // The model in one function: the page recomputes every row's implied value from the snapshot figures
-  // and its peer multiple, then checks it against the number board.json carries, so the page's code and
-  // the board's data are visibly the same arithmetic.
+  // The model in one function: the page recomputes every row's implied value from the published,
+  // rounded multipliers exactly as the board multiplied them (each multiplier quantized to the same
+  // 4 decimals, the TVL×peer base rounded before the rest), then checks it against board.json's
+  // number, so the page's code and the board's data are visibly the same arithmetic.
+  var QUANT = Math.pow(10, M.multiplier_decimals);
+  function qRound(n) { return Math.round(n * QUANT) / QUANT; }
   function impliedOf(row) {
     var growth = Math.min(M.growth_cap, Math.max(M.growth_floor, row.change_7d === null || row.change_7d === undefined ? 0 : row.change_7d));
-    var growthMult = 1 + (growth / 100) * M.growth_weight;
+    var growthMult = qRound(1 + (growth / 100) * M.growth_weight);
     var ageYears = row.age_days === null || row.age_days === undefined ? M.unknown_age_years : Math.min(row.age_days / 365.25, M.longevity_max_years);
-    var longevityMult = 1 + M.longevity_strength * (Math.min(ageYears, M.longevity_max_years) / M.longevity_max_years);
-    var sizeMult = Math.min(M.size_max, Math.max(M.size_min, Math.pow(Math.max(row.tvl_usd, 1) / M.size_ref_tvl, M.size_exponent)));
-    return Math.max(1, Math.round(row.tvl_usd * row.model.peer_multiple * growthMult * longevityMult * sizeMult));
+    var longevityMult = qRound(1 + M.longevity_strength * (Math.min(ageYears, M.longevity_max_years) / M.longevity_max_years));
+    var sizeMult = qRound(Math.min(M.size_max, Math.max(M.size_min, Math.pow(Math.max(row.tvl_usd, 1) / M.size_ref_tvl, M.size_exponent))));
+    var base = Math.round(row.tvl_usd * row.model.peer_multiple);
+    return Math.max(1, Math.round(base * growthMult * longevityMult * sizeMult));
   }
 
   function el(tag, attrs) {
@@ -290,7 +294,7 @@
         peerRows.map(function (p) {
           return el('div', { class: 'kv' }, el('span', { text: p.category + ' (' + p.sample + ' tokened peers, raw ' + (p.raw_multiple === null ? 'n/a' : p.raw_multiple.toFixed(3)) + ')' }), el('b', { class: 'pos', text: '× ' + p.multiple.toFixed(3) }));
         }),
-        el('div', { class: 'kv' }, el('span', { text: 'The same function scores every row' }), el('b', { text: 'no protocol name is special-cased' }), el('span', { text: 'Each detail view shows its own derivation working, and the page recomputes it live from these constants.' }))
+        el('div', { class: 'kv' }, el('span', { text: 'The same function scores every row' }), el('b', { text: 'no protocol name is special-cased' }), el('span', { text: 'Every multiplier is published rounded to ' + M.multiplier_decimals + ' decimals and multiplied in its rounded form, so each detail view\'s live recomputation reproduces the board\'s number exactly. Estimates, not prices.' }))
       )
     );
   }
@@ -336,7 +340,7 @@
         el('div', { class: 'metric' }, el('b', { text: fmtUsd(row.tvl_usd) }), el('span', { text: 'TVL today' })),
         el('div', { class: 'metric' }, el('b', { class: row.change_7d === null ? '' : row.change_7d >= 0 ? 'pos' : 'neg', text: fmtPct(row.change_7d) }), el('span', { text: 'TVL change, 7 days' })),
         el('div', { class: 'metric' }, el('b', { text: fmtAge(row.age_days) }), el('span', { text: 'running with no token' })),
-        el('div', { class: 'metric' }, el('b', { text: row.model.peer_multiple.toFixed(4) }), el('span', { text: 'peer multiple (' + (row.category || 'Other') + ', ' + row.model.peer_sample + ' tokened peers)' })),
+        el('div', { class: 'metric' }, el('b', { text: row.model.peer_multiple.toFixed(4) }), el('span', { text: 'peer multiple (' + (row.category || 'Other') + ', ' + row.model.peer_sample + ' tokened peer' + (row.model.peer_sample === 1 ? '' : 's') + ')' })),
         el('div', { class: 'metric' }, el('b', { class: 'pos', text: fmtUsd(row.implied_value_usd) }), el('span', { text: 'implied value if a token priced at the category\'s multiple' })),
         el('div', { class: 'metric' }, el('b', { text: 'none on record' }), el('span', { text: 'token — no market cap, no symbol in the index' }))
       )
@@ -347,7 +351,7 @@
       el('div', { class: 'derive' },
         el('div', { class: 'row' }, el('span', { text: 'TVL × peer multiple' }), el('b', { text: fmtUsd(row.tvl_usd) + ' × ' + row.model.peer_multiple.toFixed(4) + ' = ' + fmtUsd(row.model.base_value_usd) })),
         el('div', { class: 'row' }, el('span', { text: '× growth (' + (row.change_7d === null ? 'unreported' : (row.model.growth_pct > 0 ? '+' : '') + row.model.growth_pct + '% in 7d, clamped ±(' + M.growth_floor + ',' + M.growth_cap + ') × ' + M.growth_weight + ')') }), el('b', { text: '× ' + row.model.growth_multiplier.toFixed(4) })),
-        el('div', { class: 'row' }, el('span', { text: '× longevity (' + (row.age_days === null ? 'unlisted → ' + M.unknown_age_years + 'y credit' : row.model.age_years.toFixed(1) + 'y of ' + M.longevity_max_years + ', × ' + M.longevity_strength) + ')' }), el('b', { text: '× ' + row.model.longevity_multiplier.toFixed(4) })),
+        el('div', { class: 'row' }, el('span', { text: '× longevity (' + (row.age_days === null ? 'unlisted → ' + M.unknown_age_years + 'y credit' : row.model.age_years.toFixed(2) + 'y of ' + M.longevity_max_years + ', × ' + M.longevity_strength) + ')' }), el('b', { text: '× ' + row.model.longevity_multiplier.toFixed(4) })),
         el('div', { class: 'row' }, el('span', { text: '× size (tvl^' + M.size_exponent + ' vs ' + fmtUsd(M.size_ref_tvl) + ', clamped)' }), el('b', { text: '× ' + row.model.size_multiplier.toFixed(4) })),
         el('div', { class: 'row total' }, el('span', { text: 'Implied value' }), el('b', { text: fmtUsd(row.implied_value_usd) }))
       ),

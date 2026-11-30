@@ -58,6 +58,8 @@ export interface ModelConstants {
   size_ref_tvl: number;
   size_min: number;
   size_max: number;
+  /** The decimals every published multiplier is rounded to before it is multiplied. */
+  multiplier_decimals: number;
 }
 
 export const MODEL: ModelConstants = {
@@ -73,6 +75,7 @@ export const MODEL: ModelConstants = {
   size_ref_tvl: 100_000_000,
   size_min: 0.85,
   size_max: 1.18,
+  multiplier_decimals: 4,
 };
 
 /** The model's version label: the dashboard names it. */
@@ -256,7 +259,9 @@ export function peerTable(snapshot: Snapshot, model: ModelConstants = MODEL): { 
     const n = list.length;
     const rawLog = median(list)!;
     const shrunkLog = (n * rawLog + model.shrink_k * globalLog) / (n + model.shrink_k);
-    const multiple = Math.max(model.min_peer_multiple, Math.exp(shrunkLog));
+    // The peer multiple is published rounded, then multiplied in its rounded form.
+    const q = Math.pow(10, model.multiplier_decimals);
+    const multiple = Math.max(model.min_peer_multiple, Math.round(Math.exp(shrunkLog) * q) / q);
     peers.push({ category, sample: n, raw_multiple: Math.exp(rawLog), multiple });
   }
   peers.sort((a, b) => (a.category < b.category ? -1 : a.category > b.category ? 1 : 0));
@@ -287,14 +292,19 @@ export function impliedValue(
   sizeMult: number;
   ageYears: number;
 } {
+  const q = Math.pow(10, model.multiplier_decimals);
+  const qRound = (n: number): number => Math.round(n * q) / q;
+  // Every multiplier is published rounded, then multiplied in its rounded form, so the dashboard's
+  // live recomputation from the published values reproduces the board's number exactly.
+  const peerQ = Math.max(model.min_peer_multiple, qRound(peer.multiple));
   const age = ageDays(asOf, p.listed_at);
   const ageYears = age === null ? model.unknown_age_years : Math.min(age / YEAR_DAYS, model.longevity_max_years);
   const rawGrowth = finite(p.change_7d, 0);
   const growthPct = Math.min(model.growth_cap, Math.max(model.growth_floor, rawGrowth));
-  const growthMult = 1 + (growthPct / 100) * model.growth_weight;
-  const longevityMult = 1 + model.longevity_strength * (Math.min(ageYears, model.longevity_max_years) / model.longevity_max_years);
-  const sizeMult = Math.min(model.size_max, Math.max(model.size_min, Math.pow(Math.max(p.tvl_usd, 1) / model.size_ref_tvl, model.size_exponent)));
-  const base = p.tvl_usd * peer.multiple;
+  const growthMult = qRound(1 + (growthPct / 100) * model.growth_weight);
+  const longevityMult = qRound(1 + model.longevity_strength * (Math.min(ageYears, model.longevity_max_years) / model.longevity_max_years));
+  const sizeMult = qRound(Math.min(model.size_max, Math.max(model.size_min, Math.pow(Math.max(p.tvl_usd, 1) / model.size_ref_tvl, model.size_exponent))));
+  const base = Math.round(p.tvl_usd * peerQ);
   const implied = Math.max(1, Math.round(base * growthMult * longevityMult * sizeMult));
   return { implied, base, growthPct, growthMult, longevityMult, sizeMult, ageYears };
 }

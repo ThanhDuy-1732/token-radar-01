@@ -78,7 +78,7 @@ a { color: var(--accent); }
 }
 .field input::placeholder { color: var(--muted); }
 .field input[type="search"] { min-width: 250px; }
-.toggle { display: inline-flex; align-items: center; gap: var(--s2); min-height: 36px; padding: 0 var(--s3); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); user-select: none; }
+.toggle { display: inline-flex; align-items: center; gap: var(--s2); justify-content: flex-start; width: max-content; min-height: 36px; padding: 0 var(--s3); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); user-select: none; }
 .toggle input { accent-color: var(--amber); }
 .toggle span { font-size: 13.5px; }
 .count { margin-left: auto; color: var(--muted); font-size: 13px; font-family: var(--font-num); align-self: center; }
