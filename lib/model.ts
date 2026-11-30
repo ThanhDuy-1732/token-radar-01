@@ -166,6 +166,7 @@ export interface RadarData {
   board_size: number;
   early_size: number;
   live_size: number;
+  tokened_size: number;
   global_multiple: number;
   peers: PeerEstimate[];
   rows: RadarRow[];
@@ -262,9 +263,13 @@ export function peerTable(snapshot: Snapshot, model: ModelConstants = MODEL): { 
   return { peers, globalMultiple };
 }
 
-function peerFor(peers: PeerEstimate[], category: string | null): PeerEstimate {
+function peerFor(peers, globalMultiple, category: string | null): PeerEstimate {
   const key = category ?? 'Uncategorized';
-  return peers.find((p) => p.category === key) ?? { category: key, sample: 0, raw_multiple: null, multiple: Math.exp(Math.log(MODEL.min_peer_multiple)) };
+  const found = peers.find((p) => p.category === key);
+  if (found !== undefined) return found;
+  // A category the snapshot prices with no tokened protocol leans on the whole market's median,
+  // never on a floor: the market median is the best unbiassed estimate the record holds.
+  return { category: key, sample: 0, raw_multiple: null, multiple: Math.max(MODEL.min_peer_multiple, globalMultiple) };
 }
 
 /** The three multipliers, the peer multiple and the implied value one protocol gets under `model`. */
@@ -318,7 +323,7 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): {
   for (const p of early) chosen.set(p.slug, p);
 
   const scored = [...chosen.values()].map((p) => {
-    const peer = peerFor(peers, p.category);
+    const peer = peerFor(peers, globalMultiple, p.category);
     const v = impliedValue(p, snapshot.as_of, peer, model);
     return { p, peer, ...v };
   });
@@ -523,6 +528,7 @@ export function buildRadar(snapshot: Snapshot, model: ModelConstants = MODEL): {
     board_size: board.length,
     early_size: board.filter((r) => !snapshot.watchlist.includes(r.slug)).length,
     live_size: live.length,
+    tokened_size: snapshot.protocols.filter((p) => p.mcap_usd !== null).length,
     global_multiple: round4(globalMultiple),
     peers,
     rows: board.map(radarRow),

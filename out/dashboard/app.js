@@ -239,7 +239,7 @@
             sortHeader('growth', '7d'),
             sortHeader('age', 'Age no token'),
             sortHeader('value', 'Implied value'),
-            el('th', { scope: 'col', text: 'Source' })
+            el('th', { scope: 'col', text: 'Set' })
           )),
           tbody
         )
@@ -281,7 +281,7 @@
         el('span', null, 'implied_value = tvl_usd ', el('span', { class: 'k', text: '×' }), ' peer_multiple ', el('span', { class: 'k', text: '×' }), ' growth_mult ', el('span', { class: 'k', text: '×' }), ' longevity_mult ', el('span', { class: 'k', text: '×' }), ' size_mult')
       ),
       el('div', { class: 'grid' },
-        el('div', { class: 'kv' }, el('span', { text: 'Peer multiple — learned per category' }), el('b', { text: 'exp( (n·median ln(mcap/tvl) of the category + ' + M.shrink_k + '·median ln(mcap/tvl) of all ' + DATA.rows.length + ' tokened… ) / (n+' + M.shrink_k + ') )' }), el('span', { text: '…from the snapshot\'s own tokened protocols; whole-market median ' + DATA.global_multiple.toFixed(3) + '. A thin sample is pulled back to the market, so one lucky peer cannot set a category\'s price. Min ' + M.min_peer_multiple + '.' })),
+        el('div', { class: 'kv' }, el('span', { text: 'Peer multiple — learned per category' }), el('b', { text: 'exp( (n·median ln(mcap/tvl) of the category + ' + M.shrink_k + '·median ln(mcap/tvl) of all ' + DATA.tokened_size + ' tokened protocols ) / (n+' + M.shrink_k + ') )' }), el('span', { text: 'From the snapshot\'s own ' + DATA.tokened_size + ' tokened protocols; whole-market median multiple ' + DATA.global_multiple.toFixed(3) + '. A thin sample is pulled back to the market, so one lucky peer cannot set a category\'s price; a category with no tokened peer uses the market median.' })),
         el('div', { class: 'kv' }, el('span', { text: 'Growth multiplier' }), el('b', { text: '1 + clamp(change_7d, ' + M.growth_floor + '%, +' + M.growth_cap + '%)/100 × ' + M.growth_weight }), el('span', { text: 'Unreported growth is neutral (×1.00). Seven-day TVL momentum nudges the multiple, never dominates it.' })),
         el('div', { class: 'kv' }, el('span', { text: 'Longevity multiplier' }), el('b', { text: '1 + ' + M.longevity_strength + ' × min(age_years, ' + M.longevity_max_years + ')/' + M.longevity_max_years }), el('span', { text: 'Age = time since first listing, the record of how long it has run with no token. Unlisted age earns the ' + M.unknown_age_years + '-year credit.' })),
         el('div', { class: 'kv' }, el('span', { text: 'TVL size factor' }), el('b', { text: 'clamp( (tvl / ' + fmtUsd(M.size_ref_tvl) + ')^' + M.size_exponent + ', ' + M.size_min + ', ' + M.size_max + ')' }), el('span', { text: 'A mild premium for scale: the largest pre-token books tend to launch the largest tokens, with diminishing returns.' }))
@@ -354,28 +354,18 @@
       el('p', { class: 'match' },
         'The page recomputes this row from data.js and the constants above: ',
         el('b', { text: fmtUsd(recomputed) + (recomputed === row.implied_value_usd ? ' — the number board.json carries' : ' — differs; the data would be stale') }),
-        '. ' + (peers ? 'The category\'s tokened peers price a TVL dollar at ' + peers.raw_multiple.toFixed(3) + ' raw, ' + peers.multiple.toFixed(3) + ' after shrinkage toward the whole market.' : 'This category has no tokened peer in the snapshot, so the market minimum applies.')
+        '. ' + (peers ? 'The category\'s tokened peers price a TVL dollar at ' + peers.raw_multiple.toFixed(3) + ' raw, ' + peers.multiple.toFixed(3) + ' after shrinkage toward the whole market.' : 'No tokened protocol prices this category in the snapshot, so the whole market\'s median multiple (' + DATA.global_multiple.toFixed(3) + ') applies.')
       )
     ));
 
     dialog.appendChild(el('section', { class: 'sect' },
       el('h3', { text: 'Farm plan — ' + row.farm_steps.length + ' steps' }),
       el('ol', { class: 'steps' }, row.farm_steps.map(function (s, idx) {
-        var at = s.indexOf('. Cost: ');
-        var action = at >= 0 ? s.slice(0, at + 1) : s;
-        var tail = at >= 0 ? s.slice(at + 2) : '';
-        var costAt = tail.indexOf('. Time: ');
-        var cost = costAt >= 0 ? tail.slice(0, costAt + 1) : tail;
-        var time = costAt >= 0 ? tail.slice(costAt + 2) : '';
         var key = String(idx);
         return el('li', { 'data-done': done[key] ? 'true' : 'false' },
           el('label', null,
             el('input', { type: 'checkbox', checked: done[key] ? 'checked' : null }),
-            el('span', { class: 'action', text: action }),
-            tail ? el('span', { class: 'meta' },
-              cost ? el('span', null, el('span', { class: 'k', text: 'Cost ' }), cost + (time ? ' · ' : '')) : null,
-              time ? el('span', null, el('span', { class: 'k', text: 'Time ' }), time) : null
-            ) : null
+            el('span', { class: 'action', text: s })
           )
         );
       })),
